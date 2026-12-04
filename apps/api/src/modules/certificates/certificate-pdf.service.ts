@@ -137,7 +137,6 @@ export class CertificatePdfService {
 
     // Brand — icon (if available) + name
     const brandText = 'OfferAccept';
-    const brandTextW = fontBold.widthOfTextAtSize(brandText, 10);
     const brandTextX = margin + (logoPng ? 30 : 0);
     if (logoPng) {
       page.drawRectangle({ x: margin - 1, y: height - hdrH + 6, width: 24, height: 24, color: white });

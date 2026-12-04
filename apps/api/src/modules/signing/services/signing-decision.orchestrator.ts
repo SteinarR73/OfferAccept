@@ -12,10 +12,7 @@ import { WebhookService } from '../../enterprise/webhook.service';
 import { DealEventService } from '../../deal-events/deal-events.service';
 import { JobService } from '../../jobs/job.service';
 import { TraceContext } from '../../../common/trace/trace.context';
-import {
-  OtpChallengeMismatchError,
-  SessionExpiredError,
-} from '../../../common/errors/domain.errors';
+import { OtpChallengeMismatchError } from '../../../common/errors/domain.errors';
 
 @Injectable()
 export class SigningDecisionOrchestrator {
