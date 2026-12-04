@@ -29,7 +29,7 @@ import { JOB_BOSS } from './job.service';
 //   archive-deal-events        0 2 * * *         02:00 UTC daily
 //   purge-expired-signing-data 0 3 * * *         03:00 UTC daily — deletes mutable session/OTP data past retention
 //
-// issue-certificate, send-email, send-webhook, notify-deal-accepted are
+// issue-certificate, send-webhook, notify-deal-accepted, generate-certificate-pdf are
 // event-driven — they are enqueued by application code rather than on a schedule.
 // reconcile-certificates re-enqueues issue-certificate for any missed certificates.
 

@@ -104,23 +104,47 @@ const WORKER_OPTIONS: Record<JobName, WorkOptions> = {
 export class JobWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(JobWorker.name);
 
+  // One entry per job; the mapped type makes a job without a handler a compile error.
+  private readonly handlers: { [N in JobName]: { handle(jobs: Job<JobPayloadMap[N]>[]): Promise<void> } };
+
   constructor(
     @Inject(JOB_BOSS) private readonly boss: PgBoss,
     private readonly jobTracking: JobTrackingService,
     private readonly jobScheduler: JobScheduler,
     private readonly metrics: MetricsService,
-    private readonly expireSessions: ExpireSessionsHandler,
-    private readonly expireOffers: ExpireOffersHandler,
-    private readonly issueCertificate: IssueCertificateHandler,
-    private readonly sendWebhook: SendWebhookHandler,
-    private readonly resetMonthlyBilling: ResetMonthlyBillingHandler,
-    private readonly sendReminders: SendRemindersHandler,
-    private readonly notifyDealAccepted: NotifyDealAcceptedHandler,
-    private readonly reconcileCertificates: ReconcileCertificatesHandler,
-    private readonly generateCertificatePdf: GenerateCertificatePdfHandler,
-    private readonly archiveDealEvents: ArchiveDealEventsHandler,
-    private readonly purgeExpiredSigningData: PurgeExpiredSigningDataHandler,
-  ) {}
+    expireSessions: ExpireSessionsHandler,
+    expireOffers: ExpireOffersHandler,
+    issueCertificate: IssueCertificateHandler,
+    sendWebhook: SendWebhookHandler,
+    resetMonthlyBilling: ResetMonthlyBillingHandler,
+    sendReminders: SendRemindersHandler,
+    notifyDealAccepted: NotifyDealAcceptedHandler,
+    reconcileCertificates: ReconcileCertificatesHandler,
+    generateCertificatePdf: GenerateCertificatePdfHandler,
+    archiveDealEvents: ArchiveDealEventsHandler,
+    purgeExpiredSigningData: PurgeExpiredSigningDataHandler,
+  ) {
+    this.handlers = {
+      'expire-sessions': expireSessions,
+      'expire-offers': expireOffers,
+      'issue-certificate': issueCertificate,
+      'send-webhook': sendWebhook,
+      'reset-monthly-billing': resetMonthlyBilling,
+      'send-reminders': sendReminders,
+      'notify-deal-accepted': notifyDealAccepted,
+      'reconcile-certificates': reconcileCertificates,
+      'generate-certificate-pdf': generateCertificatePdf,
+      'archive-deal-events': archiveDealEvents,
+      'purge-expired-signing-data': purgeExpiredSigningData,
+    };
+  }
+
+  private async register<N extends JobName>(name: N): Promise<void> {
+    const handler = this.handlers[name];
+    await this.boss.work<JobPayloadMap[N]>(name, WORKER_OPTIONS[name], (jobs) =>
+      this.trackAndHandle(name, jobs, (j) => handler.handle(j)),
+    );
+  }
 
   // ── trackAndHandle ─────────────────────────────────────────────────────────
   // Wraps a pg-boss batch handler with three cross-cutting concerns:
@@ -192,71 +216,9 @@ export class JobWorker implements OnApplicationBootstrap, OnApplicationShutdown 
     // every delivery attempt is recorded in the jobs table with its outcome.
     // Jobs are processed one-at-a-time within a batch so failures can be
     // tracked independently — a batch-level throw would lose per-job context.
-    await this.boss.work<JobPayloadMap['expire-sessions']>(
-      'expire-sessions',
-      WORKER_OPTIONS['expire-sessions'],
-      (jobs) => this.trackAndHandle('expire-sessions', jobs, (j) => this.expireSessions.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['expire-offers']>(
-      'expire-offers',
-      WORKER_OPTIONS['expire-offers'],
-      (jobs) => this.trackAndHandle('expire-offers', jobs, (j) => this.expireOffers.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['issue-certificate']>(
-      'issue-certificate',
-      WORKER_OPTIONS['issue-certificate'],
-      (jobs) => this.trackAndHandle('issue-certificate', jobs, (j) => this.issueCertificate.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['send-webhook']>(
-      'send-webhook',
-      WORKER_OPTIONS['send-webhook'],
-      (jobs) => this.trackAndHandle('send-webhook', jobs, (j) => this.sendWebhook.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['reset-monthly-billing']>(
-      'reset-monthly-billing',
-      WORKER_OPTIONS['reset-monthly-billing'],
-      (jobs) => this.trackAndHandle('reset-monthly-billing', jobs, (j) => this.resetMonthlyBilling.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['send-reminders']>(
-      'send-reminders',
-      WORKER_OPTIONS['send-reminders'],
-      (jobs) => this.trackAndHandle('send-reminders', jobs, (j) => this.sendReminders.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['notify-deal-accepted']>(
-      'notify-deal-accepted',
-      WORKER_OPTIONS['notify-deal-accepted'],
-      (jobs) => this.trackAndHandle('notify-deal-accepted', jobs, (j) => this.notifyDealAccepted.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['reconcile-certificates']>(
-      'reconcile-certificates',
-      WORKER_OPTIONS['reconcile-certificates'],
-      (jobs) => this.trackAndHandle('reconcile-certificates', jobs, (j) => this.reconcileCertificates.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['generate-certificate-pdf']>(
-      'generate-certificate-pdf',
-      WORKER_OPTIONS['generate-certificate-pdf'],
-      (jobs) => this.trackAndHandle('generate-certificate-pdf', jobs, (j) => this.generateCertificatePdf.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['archive-deal-events']>(
-      'archive-deal-events',
-      WORKER_OPTIONS['archive-deal-events'],
-      (jobs) => this.trackAndHandle('archive-deal-events', jobs, (j) => this.archiveDealEvents.handle(j)),
-    );
-
-    await this.boss.work<JobPayloadMap['purge-expired-signing-data']>(
-      'purge-expired-signing-data',
-      WORKER_OPTIONS['purge-expired-signing-data'],
-      (jobs) => this.trackAndHandle('purge-expired-signing-data', jobs, (j) => this.purgeExpiredSigningData.handle(j)),
-    );
+    for (const name of Object.keys(this.handlers) as JobName[]) {
+      await this.register(name);
+    }
 
     this.logger.log('All job workers registered');
 
