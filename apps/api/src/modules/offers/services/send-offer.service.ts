@@ -12,7 +12,7 @@ import { ResendDeliveryError } from '../../../common/email/resend-email.adapter'
 import { DealEventService } from '../../deal-events/deal-events.service';
 import { SubscriptionService } from '../../billing/subscription.service';
 import { MetricsService } from '../../../common/metrics/metrics.service';
-import { generateRecipientToken } from '../../signing/domain/recipient-token';
+import { generateRecipientToken, recipientSigningUrl } from '../../signing/domain/recipient-token';
 import { computeSnapshotHash } from '../../signing/domain/signing-event.builder';
 
 // ─── Failure info extraction ───────────────────────────────────────────────────
@@ -197,8 +197,7 @@ export class SendOfferService {
     );
 
     // ── Record delivery attempt and send email ────────────────────────────────
-    const webBaseUrl = this.config.getOrThrow<string>('WEB_BASE_URL');
-    const signingUrl = `${webBaseUrl}/accept/${rawToken}`;
+    const signingUrl = recipientSigningUrl(this.config.getOrThrow<string>('WEB_BASE_URL'), rawToken);
 
     // Create attempt record before the call so we have an ID to update.
     // tokenHash here matches what was set on OfferRecipient above.
@@ -342,8 +341,7 @@ export class SendOfferService {
     });
 
     // ── Record attempt and send email ─────────────────────────────────────────
-    const webBaseUrl = this.config.getOrThrow<string>('WEB_BASE_URL');
-    const signingUrl = `${webBaseUrl}/accept/${rawToken}`;
+    const signingUrl = recipientSigningUrl(this.config.getOrThrow<string>('WEB_BASE_URL'), rawToken);
 
     const attempt = await this.db.offerDeliveryAttempt.create({
       data: {

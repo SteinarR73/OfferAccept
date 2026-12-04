@@ -9,53 +9,8 @@ import {
 } from '@nestjs/common';
 import { MetricsService } from '../metrics/metrics.service';
 import { Request, Response } from 'express';
-import {
-  DomainError,
-  TokenInvalidError,
-  SessionExpiredError,
-  SessionNotVerifiedError,
-  OtpExpiredError,
-  OtpLockedError,
-  OtpRecipientLockedError,
-  OtpInvalidError,
-  OtpAlreadyVerifiedError,
-  OtpInvalidatedError,
-  OtpChallengeMismatchError,
-  OfferExpiredError,
-  OfferAlreadyAcceptedError,
-  OfferNotEditableError,
-  OfferIncompleteError,
-  OfferNotRevocableError,
-  OfferNotResendableError,
-  OfferNotSentError,
-  InvalidStateTransitionError,
-  TerminalStateError,
-  RateLimitExceededError,
-  RateLimitServiceUnavailableError,
-  ConcurrencyConflictError,
-  EmailAlreadyExistsError,
-  InvalidCredentialsError,
-  EmailNotVerifiedError,
-  SessionRevokedError,
-  AuthTokenInvalidError,
-  OrgNotFoundError,
-  NotOrgMemberError,
-  InsufficientOrgRoleError,
-  AlreadyOrgMemberError,
-  InviteNotFoundError,
-  InviteExpiredError,
-  DuplicateInviteError,
-  CannotRemoveLastOwnerError,
-  CannotTransferToNonMemberError,
-  FileTooLargeError,
-  InvalidMimeTypeError,
-  FileHashMismatchError,
-  FileNotFoundError,
-  PlanLimitExceededError,
-  BillingCustomerNotFoundError,
-  ApiKeyInvalidError,
-  WebhookEndpointNotFoundError,
-} from '../errors/domain.errors';
+import * as E from '../errors/domain.errors';
+import { DomainError } from '../errors/domain.errors';
 
 // ─── DomainExceptionFilter ─────────────────────────────────────────────────────
 // Maps domain errors to HTTP responses.
@@ -74,6 +29,99 @@ interface ErrorResponse {
   // Extra fields for specific error types (e.g., OTP attempts remaining)
   detail?: Record<string, unknown>;
 }
+
+// One row per domain error: [error class, HTTP status, machine-readable code, public detail].
+// Every DomainError subclass needs a row (enforced by domain-exception.filter.spec.ts);
+// anything without one becomes a generic 500 so internal messages never leak.
+type ErrorClass<T extends DomainError> = abstract new (...args: never[]) => T;
+type Mapping<T extends DomainError = DomainError> = [
+  ErrorClass<T>,
+  HttpStatus,
+  string,
+  ((err: T) => Record<string, unknown>)?,
+];
+const row = <T extends DomainError>(...m: Mapping<T>) => m as unknown as Mapping;
+
+const MAPPINGS: Mapping[] = [
+  // Org
+  row(E.OrgNotFoundError, HttpStatus.NOT_FOUND, 'ORG_NOT_FOUND'),
+  row(E.NotOrgMemberError, HttpStatus.FORBIDDEN, 'NOT_ORG_MEMBER'),
+  row(E.InsufficientOrgRoleError, HttpStatus.FORBIDDEN, 'INSUFFICIENT_ORG_ROLE'),
+  row(E.AlreadyOrgMemberError, HttpStatus.CONFLICT, 'ALREADY_ORG_MEMBER'),
+  row(E.DuplicateInviteError, HttpStatus.CONFLICT, 'DUPLICATE_INVITE'),
+  row(E.InviteNotFoundError, HttpStatus.NOT_FOUND, 'INVITE_NOT_FOUND'),
+  row(E.InviteExpiredError, HttpStatus.GONE, 'INVITE_EXPIRED'),
+  row(E.CannotRemoveLastOwnerError, HttpStatus.CONFLICT, 'CANNOT_REMOVE_LAST_OWNER'),
+  row(E.CannotTransferToNonMemberError, HttpStatus.UNPROCESSABLE_ENTITY, 'CANNOT_TRANSFER_TO_NON_MEMBER'),
+
+  // File storage
+  row(E.FileTooLargeError, HttpStatus.PAYLOAD_TOO_LARGE, 'FILE_TOO_LARGE', (e) => ({ maxBytes: e.maxBytes })),
+  row(E.InvalidMimeTypeError, HttpStatus.UNPROCESSABLE_ENTITY, 'INVALID_MIME_TYPE', (e) => ({ mime: e.mime })),
+  row(E.FileHashMismatchError, HttpStatus.UNPROCESSABLE_ENTITY, 'FILE_HASH_MISMATCH'),
+  row(E.FileNotFoundError, HttpStatus.NOT_FOUND, 'FILE_NOT_FOUND'),
+
+  // Auth
+  row(E.InvalidCredentialsError, HttpStatus.UNAUTHORIZED, 'INVALID_CREDENTIALS'),
+  row(E.SessionRevokedError, HttpStatus.UNAUTHORIZED, 'SESSION_REVOKED'),
+  row(E.EmailNotVerifiedError, HttpStatus.FORBIDDEN, 'EMAIL_NOT_VERIFIED'),
+  row(E.EmailAlreadyExistsError, HttpStatus.CONFLICT, 'EMAIL_ALREADY_EXISTS'),
+  row(E.AuthTokenInvalidError, HttpStatus.BAD_REQUEST, 'AUTH_TOKEN_INVALID'),
+
+  // Signing token: one status for "not found" and "expired" (anti-enumeration)
+  row(E.TokenInvalidError, HttpStatus.NOT_FOUND, 'TOKEN_INVALID'),
+
+  // Offer (sender side)
+  row(E.OfferNotEditableError, HttpStatus.CONFLICT, 'OFFER_NOT_EDITABLE'),
+  row(E.OfferNotSentError, HttpStatus.CONFLICT, 'OFFER_NOT_SENT'),
+  row(E.OfferNotRevocableError, HttpStatus.CONFLICT, 'OFFER_NOT_REVOCABLE'),
+  row(E.OfferNotResendableError, HttpStatus.CONFLICT, 'OFFER_NOT_RESENDABLE'),
+  row(E.OfferIncompleteError, HttpStatus.UNPROCESSABLE_ENTITY, 'OFFER_INCOMPLETE', (e) => ({
+    missingFields: e.missingFields,
+  })),
+
+  // Offer (recipient side): valid once, permanently unavailable now
+  row(E.OfferExpiredError, HttpStatus.GONE, 'OFFER_EXPIRED'),
+  row(E.OfferAlreadyAcceptedError, HttpStatus.GONE, 'OFFER_ALREADY_ACCEPTED', (e) => ({
+    acceptedAt: e.acceptedAt?.toISOString(),
+    certificateId: e.certificateId,
+  })),
+
+  // Signing session / OTP
+  row(E.SessionExpiredError, HttpStatus.UNPROCESSABLE_ENTITY, 'SESSION_EXPIRED'),
+  row(E.SessionNotVerifiedError, HttpStatus.UNPROCESSABLE_ENTITY, 'SESSION_NOT_VERIFIED'),
+  row(E.OtpAlreadyVerifiedError, HttpStatus.UNPROCESSABLE_ENTITY, 'OTP_ALREADY_VERIFIED'),
+  row(E.OtpInvalidatedError, HttpStatus.UNPROCESSABLE_ENTITY, 'OTP_INVALIDATED'),
+  row(E.OtpChallengeMismatchError, HttpStatus.UNPROCESSABLE_ENTITY, 'OTP_CHALLENGE_MISMATCH'),
+  row(E.OtpRecipientLockedError, HttpStatus.TOO_MANY_REQUESTS, 'OTP_RECIPIENT_LOCKED'),
+  row(E.OtpExpiredError, HttpStatus.BAD_REQUEST, 'OTP_EXPIRED'),
+  row(E.OtpLockedError, HttpStatus.BAD_REQUEST, 'OTP_LOCKED'),
+  row(E.OtpInvalidError, HttpStatus.BAD_REQUEST, 'OTP_INVALID', (e) => ({
+    attemptsRemaining: e.attemptsRemaining,
+  })),
+
+  // State machine / concurrency
+  row(E.InvalidStateTransitionError, HttpStatus.CONFLICT, 'INVALID_STATE_TRANSITION'),
+  row(E.TerminalStateError, HttpStatus.CONFLICT, 'INVALID_STATE_TRANSITION'),
+  row(E.ConcurrencyConflictError, HttpStatus.CONFLICT, 'CONCURRENCY_CONFLICT', () => ({ retryable: true })),
+
+  // Enterprise
+  row(E.ApiKeyInvalidError, HttpStatus.UNAUTHORIZED, 'API_KEY_INVALID'),
+  row(E.WebhookEndpointNotFoundError, HttpStatus.NOT_FOUND, 'WEBHOOK_ENDPOINT_NOT_FOUND'),
+
+  // Billing
+  row(E.PlanLimitExceededError, HttpStatus.PAYMENT_REQUIRED, 'PLAN_LIMIT_EXCEEDED', (e) => ({
+    plan: e.plan,
+    limit: e.limit,
+  })),
+  row(E.BillingCustomerNotFoundError, HttpStatus.NOT_FOUND, 'BILLING_CUSTOMER_NOT_FOUND'),
+
+  // Rate limiting (503: Redis down on a fail-closed endpoint)
+  row(E.RateLimitExceededError, HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMITED', (e) => ({
+    retryAfterMs: e.retryAfterMs,
+    resetAt: e.resetAt.toISOString(),
+  })),
+  row(E.RateLimitServiceUnavailableError, HttpStatus.SERVICE_UNAVAILABLE, 'RATE_LIMIT_UNAVAILABLE'),
+];
 
 // @Injectable is required because this filter is registered as APP_FILTER in
 // AppModule, which means NestJS resolves it through the DI container.
@@ -101,7 +149,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
     }
 
     // Set Retry-After on rate-limit responses so clients can back off correctly.
-    if (exception instanceof RateLimitExceededError) {
+    if (exception instanceof E.RateLimitExceededError) {
       response.set('Retry-After', String(Math.ceil(exception.retryAfterMs / 1000)));
     }
 
@@ -114,182 +162,12 @@ export class DomainExceptionFilter implements ExceptionFilter {
   }
 
   private resolve(err: DomainError): { statusCode: number; body: ErrorResponse } {
-    // ── Org errors ─────────────────────────────────────────────────────────────
-    if (err instanceof OrgNotFoundError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'ORG_NOT_FOUND');
+    const mapping = MAPPINGS.find(([cls]) => err instanceof cls);
+    if (!mapping) {
+      return this.make(HttpStatus.INTERNAL_SERVER_ERROR, 'An unexpected error occurred.', 'INTERNAL');
     }
-    if (err instanceof NotOrgMemberError) {
-      return this.make(HttpStatus.FORBIDDEN, err.message, 'NOT_ORG_MEMBER');
-    }
-    if (err instanceof InsufficientOrgRoleError) {
-      return this.make(HttpStatus.FORBIDDEN, err.message, 'INSUFFICIENT_ORG_ROLE');
-    }
-    if (err instanceof AlreadyOrgMemberError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'ALREADY_ORG_MEMBER');
-    }
-    if (err instanceof DuplicateInviteError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'DUPLICATE_INVITE');
-    }
-    if (err instanceof InviteNotFoundError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'INVITE_NOT_FOUND');
-    }
-    if (err instanceof InviteExpiredError) {
-      return this.make(HttpStatus.GONE, err.message, 'INVITE_EXPIRED');
-    }
-    if (err instanceof CannotRemoveLastOwnerError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'CANNOT_REMOVE_LAST_OWNER');
-    }
-    if (err instanceof CannotTransferToNonMemberError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'CANNOT_TRANSFER_TO_NON_MEMBER');
-    }
-
-    // ── File storage errors ────────────────────────────────────────────────────
-    if (err instanceof FileTooLargeError) {
-      return this.make(HttpStatus.PAYLOAD_TOO_LARGE, err.message, 'FILE_TOO_LARGE', { maxBytes: err.maxBytes });
-    }
-    if (err instanceof InvalidMimeTypeError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'INVALID_MIME_TYPE', { mime: err.mime });
-    }
-    if (err instanceof FileHashMismatchError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'FILE_HASH_MISMATCH');
-    }
-    if (err instanceof FileNotFoundError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'FILE_NOT_FOUND');
-    }
-
-    // ── Auth errors ────────────────────────────────────────────────────────────
-    // 401: credentials / session problems
-    if (err instanceof InvalidCredentialsError) {
-      return this.make(HttpStatus.UNAUTHORIZED, err.message, 'INVALID_CREDENTIALS');
-    }
-    if (err instanceof SessionRevokedError) {
-      return this.make(HttpStatus.UNAUTHORIZED, err.message, 'SESSION_REVOKED');
-    }
-    // 403: account state preventing access
-    if (err instanceof EmailNotVerifiedError) {
-      return this.make(HttpStatus.FORBIDDEN, err.message, 'EMAIL_NOT_VERIFIED');
-    }
-    // 409: duplicate email on signup
-    if (err instanceof EmailAlreadyExistsError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'EMAIL_ALREADY_EXISTS');
-    }
-    // 400: invalid/expired auth token (reset / verification link)
-    if (err instanceof AuthTokenInvalidError) {
-      return this.make(HttpStatus.BAD_REQUEST, err.message, 'AUTH_TOKEN_INVALID');
-    }
-
-    // ── 404 errors ─────────────────────────────────────────────────────────────
-    if (err instanceof TokenInvalidError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'TOKEN_INVALID');
-    }
-
-    // ── 409 Conflict — sender-side offer state violations ─────────────────────
-    if (err instanceof OfferNotEditableError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'OFFER_NOT_EDITABLE');
-    }
-    if (err instanceof OfferNotSentError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'OFFER_NOT_SENT');
-    }
-    if (err instanceof OfferNotRevocableError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'OFFER_NOT_REVOCABLE');
-    }
-    if (err instanceof OfferNotResendableError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'OFFER_NOT_RESENDABLE');
-    }
-
-    // ── 422 Unprocessable — incomplete offer ──────────────────────────────────
-    if (err instanceof OfferIncompleteError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'OFFER_INCOMPLETE', {
-        missingFields: err.missingFields,
-      });
-    }
-
-    // ── 410 Gone — resource was valid but is now permanently unavailable ───────
-    if (err instanceof OfferExpiredError) {
-      return this.make(HttpStatus.GONE, err.message, 'OFFER_EXPIRED');
-    }
-    if (err instanceof OfferAlreadyAcceptedError) {
-      return this.make(HttpStatus.GONE, err.message, 'OFFER_ALREADY_ACCEPTED', {
-        acceptedAt: err.acceptedAt?.toISOString(),
-        certificateId: err.certificateId,
-      });
-    }
-
-    // ── 422 Unprocessable — valid request but wrong business state ─────────────
-    if (err instanceof SessionExpiredError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'SESSION_EXPIRED');
-    }
-    if (err instanceof SessionNotVerifiedError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'SESSION_NOT_VERIFIED');
-    }
-    if (err instanceof OtpAlreadyVerifiedError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'OTP_ALREADY_VERIFIED');
-    }
-    if (err instanceof OtpInvalidatedError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'OTP_INVALIDATED');
-    }
-    if (err instanceof OtpChallengeMismatchError) {
-      return this.make(HttpStatus.UNPROCESSABLE_ENTITY, err.message, 'OTP_CHALLENGE_MISMATCH');
-    }
-    if (err instanceof InvalidStateTransitionError || err instanceof TerminalStateError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'INVALID_STATE_TRANSITION');
-    }
-    if (err instanceof ConcurrencyConflictError) {
-      return this.make(HttpStatus.CONFLICT, err.message, 'CONCURRENCY_CONFLICT', { retryable: true });
-    }
-
-    // ── 429 Too Many Requests — cross-session recipient lockout ───────────────
-    if (err instanceof OtpRecipientLockedError) {
-      return this.make(HttpStatus.TOO_MANY_REQUESTS, err.message, 'OTP_RECIPIENT_LOCKED');
-    }
-
-    // ── 400 Bad Request — OTP verification failures ───────────────────────────
-    if (err instanceof OtpExpiredError) {
-      return this.make(HttpStatus.BAD_REQUEST, err.message, 'OTP_EXPIRED');
-    }
-    if (err instanceof OtpLockedError) {
-      return this.make(HttpStatus.BAD_REQUEST, err.message, 'OTP_LOCKED');
-    }
-    if (err instanceof OtpInvalidError) {
-      return this.make(HttpStatus.BAD_REQUEST, err.message, 'OTP_INVALID', {
-        attemptsRemaining: err.attemptsRemaining,
-      });
-    }
-
-    // ── Enterprise errors ──────────────────────────────────────────────────────
-    if (err instanceof ApiKeyInvalidError) {
-      return this.make(HttpStatus.UNAUTHORIZED, err.message, 'API_KEY_INVALID');
-    }
-    if (err instanceof WebhookEndpointNotFoundError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'WEBHOOK_ENDPOINT_NOT_FOUND');
-    }
-
-    // ── Billing errors ─────────────────────────────────────────────────────────
-    if (err instanceof PlanLimitExceededError) {
-      return this.make(HttpStatus.PAYMENT_REQUIRED, err.message, 'PLAN_LIMIT_EXCEEDED', {
-        plan: err.plan,
-        limit: err.limit,
-      });
-    }
-    if (err instanceof BillingCustomerNotFoundError) {
-      return this.make(HttpStatus.NOT_FOUND, err.message, 'BILLING_CUSTOMER_NOT_FOUND');
-    }
-
-    // ── 429 Too Many Requests ──────────────────────────────────────────────────
-    if (err instanceof RateLimitExceededError) {
-      return this.make(HttpStatus.TOO_MANY_REQUESTS, err.message, 'RATE_LIMITED', {
-        retryAfterMs: err.retryAfterMs,
-        resetAt: err.resetAt.toISOString(),
-      });
-    }
-
-    // ── 503 Service Unavailable — rate limiter Redis unavailable on high-risk endpoint ──
-    if (err instanceof RateLimitServiceUnavailableError) {
-      return this.make(HttpStatus.SERVICE_UNAVAILABLE, err.message, 'RATE_LIMIT_UNAVAILABLE');
-    }
-
-    // ── Fallback for any other DomainError ────────────────────────────────────
-    return this.make(HttpStatus.INTERNAL_SERVER_ERROR, 'An unexpected error occurred.', 'INTERNAL');
+    const [, statusCode, code, detail] = mapping;
+    return this.make(statusCode, err.message, code, detail?.(err));
   }
 
   private make(

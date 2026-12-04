@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { RateLimitService } from '../../common/rate-limit/rate-limit.service';
 import { CertificateService } from './certificate.service';
 import { CertificatePdfService } from './certificate-pdf.service';
+import { certificateVerifyUrl } from './verify-url';
 import { extractClientIp } from '../../common/proxy/trusted-proxy.util';
 import { TraceContext } from '../../common/trace/trace.context';
 import { STORAGE_PORT, type StoragePort } from '../../common/storage/storage.port';
@@ -153,7 +154,7 @@ export class CertificatesController {
       certificateId: exported.certificateId,
       certificateHash: exported.certificateHash,
       issuedAt: exported.issuedAt,
-      verificationUrl: `${this.webBaseUrl}/verify/${id}`,
+      verificationUrl: certificateVerifyUrl(this.webBaseUrl, id),
       offer: exported.payload.offer,
       recipient: exported.payload.recipient,
       sender: exported.payload.sender,
@@ -207,7 +208,7 @@ export class CertificatesController {
     // Return verification result with no sensitive internal data
     return {
       certificateId: result.certificateId,
-      verificationUrl: `${this.webBaseUrl}/verify/${result.certificateId}`,
+      verificationUrl: certificateVerifyUrl(this.webBaseUrl, result.certificateId),
       valid: result.valid,
       certificateHashMatch: result.certificateHashMatch,
       reconstructedHash: result.reconstructedHash,
@@ -233,7 +234,7 @@ export class CertificatesController {
   @UseGuards(JwtAuthGuard)
   async exportCertificate(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
     const result = await this.certificates.exportPayload(id, user.orgId, user.role);
-    return { ...result, verificationUrl: `${this.webBaseUrl}/verify/${id}` };
+    return { ...result, verificationUrl: certificateVerifyUrl(this.webBaseUrl, id) };
   }
 
   // Returns a PDF version of the acceptance certificate for archival.

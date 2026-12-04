@@ -27,8 +27,6 @@ export interface IssueCertificatePayload {
   acceptanceRecordId: string;
 }
 
-// SendEmailPayload was removed because email sending is currently synchronous.
-
 export interface SendWebhookPayload {
   endpointId: string;
   event: string;

@@ -401,13 +401,9 @@ export class AiService implements OnApplicationBootstrap {
     if (!this.db) return;
 
     try {
-      // AuditEventType.ai_request is added in the Phase 3 migration.
-      // If the enum value isn't present yet, skip silently.
-      const type = 'ai.request' as unknown as AuditEventType;
-
       await this.db.auditEvent.create({
         data: {
-          type,
+          type: AuditEventType.ai_request,
           payload: {
             model,
             operation,

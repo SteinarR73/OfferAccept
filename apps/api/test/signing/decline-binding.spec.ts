@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import {
   OtpChallengeMismatchError,
   SessionExpiredError,
@@ -79,6 +80,7 @@ async function buildService(
       { provide: DealEventService, useValue: { emit: () => Promise.resolve(), getForDeal: () => Promise.resolve([]), getRecentForOrg: () => Promise.resolve([]) } },
       { provide: JobService, useValue: { send: jest.fn<() => Promise<string>>().mockResolvedValue('job-1') } },
       { provide: TraceContext, useValue: { get: jest.fn<() => string | undefined>().mockReturnValue(undefined), run: jest.fn((_, fn: () => unknown) => fn()) } },
+      { provide: ConfigService, useValue: { getOrThrow: () => 'https://web.test' } },
     ],
   }).compile();
 

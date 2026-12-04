@@ -5,7 +5,7 @@ import type { Job } from 'pg-boss';
 import type { SendRemindersPayload } from '../job.types';
 import { EMAIL_PORT, EmailPort, ReminderVariant } from '../../../common/email/email.port';
 import { DealEventService } from '../../deal-events/deal-events.service';
-import { generateRecipientToken } from '../../signing/domain/recipient-token';
+import { generateRecipientToken, recipientSigningUrl } from '../../signing/domain/recipient-token';
 
 // ─── SendRemindersHandler ──────────────────────────────────────────────────────
 //
@@ -162,7 +162,7 @@ export class SendRemindersHandler {
       const tokenExpiry = offer.expiresAt ?? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
       const { rawToken, tokenHash, tokenExpiresAt } = generateRecipientToken(tokenExpiry);
 
-      const signingUrl = `${webBaseUrl}/accept/${rawToken}`;
+      const signingUrl = recipientSigningUrl(webBaseUrl, rawToken);
       const newCount   = (schedule.reminderCount + 1) as 1 | 2 | 3;
       const variant    = recipientStatusToVariant(recipient.status);
 
