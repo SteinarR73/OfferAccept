@@ -1,10 +1,12 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PDFDocument, PDFImage, rgb, StandardFonts, AFRelationship } from 'pdf-lib';
 import QRCode from 'qrcode';
 import type { CertificatePayload } from './certificate-payload.builder';
 import { MetricsService } from '../../common/metrics/metrics.service';
+import { certificateVerifyUrl } from './verify-url';
 
 // ─── CertificatePdfService ─────────────────────────────────────────────────────
 // Generates a downloadable PDF version of an acceptance certificate.
@@ -26,11 +28,12 @@ import { MetricsService } from '../../common/metrics/metrics.service';
 //   Offline verification         — embedded JSON instructions
 //   Footer                       — eIDAS disclaimer
 
-const APP_URL = process.env['APP_URL'] ?? 'https://app.offeraccept.com';
-
 @Injectable()
 export class CertificatePdfService {
-  constructor(private readonly metrics: MetricsService) {}
+  constructor(
+    private readonly metrics: MetricsService,
+    private readonly config: ConfigService,
+  ) {}
 
   async generate(params: {
     certificateId: string;
@@ -68,7 +71,7 @@ export class CertificatePdfService {
 
     // ── QR code ───────────────────────────────────────────────────────────────────
     // Generated before drawing; excluded from canonical payload and hash.
-    const verifyUrl  = `${APP_URL}/verify/${certificateId}`;
+    const verifyUrl  = certificateVerifyUrl(this.config.getOrThrow<string>('WEB_BASE_URL'), certificateId);
     const qrDataUrl  = await QRCode.toDataURL(verifyUrl, {
       width: 240,
       margin: 1,

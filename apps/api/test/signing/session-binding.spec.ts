@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import {
   OtpChallengeMismatchError,
   SessionExpiredError,
@@ -155,12 +156,14 @@ async function buildService(
       { provide: DealEventService, useValue: { emit: () => Promise.resolve(), getForDeal: () => Promise.resolve([]), getRecentForOrg: () => Promise.resolve([]) } },
       { provide: JobService, useValue: { send: jest.fn<() => Promise<string>>().mockResolvedValue('job-1') } },
       { provide: TraceContext, useValue: { get: jest.fn<() => string | undefined>().mockReturnValue(undefined), run: jest.fn((_, fn: () => unknown) => fn()) } },
+      { provide: ConfigService, useValue: { getOrThrow: () => 'https://web.test' } },
     ],
   }).compile();
 
   return {
     decisionOrchestrator: module.get(SigningDecisionOrchestrator),
     otpOrchestrator: module.get(SigningOtpOrchestrator),
+    jobService: module.get(JobService),
   };
 }
 
@@ -186,6 +189,26 @@ describe('SigningDecisionOrchestrator.accept() — challenge-bound session deriv
     ).resolves.toBeDefined();
 
     expect(sessionSvc.getAndValidate).toHaveBeenCalledWith(SESSION_A_ID);
+  });
+
+  it('links the acceptance notification to the certificate page on WEB_BASE_URL', async () => {
+    const db = createMockDb();
+    const sessionSvc = makeMockSessionService();
+    db.signingOtpChallenge.findUnique.mockResolvedValue(
+      makeChallenge({ id: CHALLENGE_A_ID, sessionId: SESSION_A_ID }) as never,
+    );
+    sessionSvc.getAndValidate.mockResolvedValue(makeSession(SESSION_A_ID) as never);
+
+    const { decisionOrchestrator, jobService } = await buildService(
+      db, makeMockTokenService(makeRecipient()), sessionSvc, makeMockOtpService(), makeMockAcceptanceService(),
+    );
+    await decisionOrchestrator.accept('raw-token', CHALLENGE_A_ID, {});
+
+    expect(jobService.send).toHaveBeenCalledWith(
+      'notify-deal-accepted',
+      expect.objectContaining({ verifyUrl: 'https://web.test/verify/cert-1' }),
+      expect.anything(),
+    );
   });
 
   it('throws OtpChallengeMismatchError when challenge does not exist', async () => {

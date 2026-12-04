@@ -1,9 +1,11 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaClient, SigningSession } from '@prisma/client';
 import { SigningTokenService } from './signing-token.service';
 import { SigningSessionService, SessionContext } from './signing-session.service';
 import { AcceptanceService, AcceptanceContext, AcceptanceResult } from './acceptance.service';
 import { CertificateService } from '../../certificates/certificate.service';
+import { certificateVerifyUrl } from '../../certificates/verify-url';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { DealDeclinedEvent } from '../../notifications/events/deal-declined.event';
 import { WebhookService } from '../../enterprise/webhook.service';
@@ -30,6 +32,7 @@ export class SigningDecisionOrchestrator {
     private readonly dealEventService: DealEventService,
     private readonly jobService: JobService,
     private readonly traceContext: TraceContext,
+    private readonly config: ConfigService,
   ) {}
 
   async accept(
@@ -48,9 +51,8 @@ export class SigningDecisionOrchestrator {
       result.acceptanceRecord.id,
     );
 
-    const appBaseUrl = process.env['APP_URL'] ?? 'https://app.offeraccept.com';
     const verifyUrl = certificateId
-      ? `${appBaseUrl}/verify/${encodeURIComponent(certificateId)}`
+      ? certificateVerifyUrl(this.config.getOrThrow<string>('WEB_BASE_URL'), certificateId)
       : '';
 
     const traceId = this.traceContext.get();
