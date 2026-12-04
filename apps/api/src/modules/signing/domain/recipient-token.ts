@@ -20,3 +20,8 @@ export function generateRecipientToken(expiresAt: Date): GeneratedRecipientToken
   const rawToken = RECIPIENT_TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
   return { rawToken, tokenHash: hashRecipientToken(rawToken), tokenExpiresAt: expiresAt };
 }
+
+// Recipient-facing link to the deal (apps/web route /accept/[token]).
+export function recipientSigningUrl(webBaseUrl: string, rawToken: string): string {
+  return `${webBaseUrl}/accept/${rawToken}`;
+}
