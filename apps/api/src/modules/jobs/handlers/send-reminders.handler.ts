@@ -182,7 +182,7 @@ export class SendRemindersHandler {
           select: { status: true },
         });
         if (fresh?.status !== 'SENT') {
-          await tx.reminderSchedule.deleteMany({ where: { id: schedule.id } }).catch(() => {});
+          await tx.reminderSchedule.deleteMany({ where: { id: schedule.id } });
           return false;
         }
         return true;
