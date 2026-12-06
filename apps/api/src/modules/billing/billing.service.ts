@@ -6,6 +6,7 @@ import { SubscriptionService } from './subscription.service';
 import type { Env } from '../../config/env';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../../common/rate-limit/rate-limit.service';
+import { BillingCustomerNotFoundError } from '../../common/errors/domain.errors';
 
 // ─── BillingService ────────────────────────────────────────────────────────────
 // Owns all Stripe API communication.
@@ -267,7 +268,7 @@ export class BillingService {
     const customerId = await this.subscriptionService.getStripeCustomerId(organizationId);
     if (!customerId) {
       this.logger.warn(`resyncFromStripe: no Stripe customer for orgId=${organizationId}`);
-      throw new (await import('../../common/errors/domain.errors')).BillingCustomerNotFoundError();
+      throw new BillingCustomerNotFoundError();
     }
 
     const subs = await this.requireStripe().subscriptions.list({
