@@ -38,6 +38,9 @@ import { StateMachine } from '../../../common/state-machine/state-machine';
 //   → EXPIRED:                         SESSION_EXPIRED
 //   → ABANDONED:                       SESSION_ABANDONED
 
+// Sessions still in progress: the recipient can resume them, and they expire on TTL.
+export const OPEN_SESSION_STATES: SessionStatus[] = ['AWAITING_OTP', 'OTP_VERIFIED'];
+
 const TERMINAL_SESSION_STATES: readonly SessionStatus[] = [
   'ACCEPTED',
   'DECLINED',

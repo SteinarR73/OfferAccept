@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PrismaClient, SigningSession, SessionStatus } from '@prisma/client';
-import { sessionStateMachine } from '../domain/signing-session.state-machine';
+import { sessionStateMachine, OPEN_SESSION_STATES } from '../domain/signing-session.state-machine';
 import { SigningEventService } from './signing-event.service';
 import { SessionExpiredError, ConcurrencyConflictError } from '../../../common/errors/domain.errors';
 
@@ -145,13 +145,12 @@ export class SigningSessionService {
     return updated!;
   }
 
-  // Finds an existing resumable session for a recipient (AWAITING_OTP or OTP_VERIFIED)
-  // that has not yet expired. Used when the recipient re-opens the link on the same device.
+  // Finds an existing resumable session for a recipient that has not yet expired. Used when the recipient re-opens the link on the same device.
   async findResumable(recipientId: string): Promise<SigningSession | null> {
     return this.db.signingSession.findFirst({
       where: {
         recipientId,
-        status: { in: ['AWAITING_OTP', 'OTP_VERIFIED'] },
+        status: { in: OPEN_SESSION_STATES },
         expiresAt: { gt: new Date() },
       },
       orderBy: { startedAt: 'desc' },

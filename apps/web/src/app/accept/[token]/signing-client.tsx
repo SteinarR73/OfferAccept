@@ -293,11 +293,11 @@ type Action =
   | { type: 'OTP_VERIFIED'; challengeId: string }
   | { type: 'OTP_FAILED'; message: string; locked: boolean; expired: boolean }
   | { type: 'CONFIRM_ACCEPT' }
-  | { type: 'ACCEPTED'; acceptedAt: string; certificateId: string | null; senderName: string }
+  | { type: 'ACCEPTED'; acceptedAt: string; certificateId: string | null }
   | { type: 'ACCEPT_FAILED'; message: string }
   | { type: 'ADVANCE_TO_STATEMENT' }
   | { type: 'DECLINE' }
-  | { type: 'DECLINED'; senderName: string }
+  | { type: 'DECLINED' }
   | { type: 'DECLINE_FAILED'; message: string };
 
 // Exported for unit testing — pure function, no side effects.
@@ -370,7 +370,8 @@ export function reducer(state: Phase, action: Action): Phase {
       return { name: 'accepting', ctx: state.ctx, challengeId: state.challengeId };
 
     case 'ACCEPTED':
-      return { name: 'completed', acceptedAt: action.acceptedAt, certificateId: action.certificateId, senderName: action.senderName };
+      if (state.name !== 'accepting') return state;
+      return { name: 'completed', acceptedAt: action.acceptedAt, certificateId: action.certificateId, senderName: state.ctx.senderName };
 
     case 'ACCEPT_FAILED':
       if (state.name !== 'accepting') return state;
@@ -383,7 +384,8 @@ export function reducer(state: Phase, action: Action): Phase {
       return { name: 'accepting', ctx: state.ctx, challengeId: state.challengeId };
 
     case 'DECLINED':
-      return { name: 'declined', senderName: action.senderName };
+      if (state.name !== 'accepting') return state;
+      return { name: 'declined', senderName: state.ctx.senderName };
 
     case 'DECLINE_FAILED':
       // API call failed — return to acceptance with an error message so the
@@ -484,8 +486,7 @@ export function SigningClient({ token, locale = 'en' }: { token: string; locale?
       const browserLocale = Intl.DateTimeFormat().resolvedOptions().locale;
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const result = await signingApi.accept(token, challengeId, browserLocale, timezone);
-      const senderName = phase.name === 'accepting' && 'ctx' in phase ? (phase as { ctx: { senderName: string } }).ctx.senderName : '';
-      dispatch({ type: 'ACCEPTED', acceptedAt: result.acceptedAt, certificateId: result.certificateId, senderName });
+      dispatch({ type: 'ACCEPTED', acceptedAt: result.acceptedAt, certificateId: result.certificateId });
       track('recipient.accepted', { locale });
     } catch (err) {
       dispatch({ type: 'ACCEPT_FAILED', message: (err as ApiError).message });
@@ -495,14 +496,12 @@ export function SigningClient({ token, locale = 'en' }: { token: string; locale?
   async function handleDecline() {
     // Declining requires a verified email, like accepting — only the acceptance step offers it.
     if (phase.name !== 'acceptance') return;
-    // Capture before dispatching DECLINE (which transitions phase to 'accepting').
     const challengeId = phase.challengeId;
-    const senderNameForDecline = phase.ctx.senderName;
 
     dispatch({ type: 'DECLINE' }); // show spinner immediately
     try {
       await signingApi.decline(token, challengeId);
-      dispatch({ type: 'DECLINED', senderName: senderNameForDecline });
+      dispatch({ type: 'DECLINED' });
       track('recipient.declined', { locale });
     } catch (err) {
       // Server call failed — tell the recipient so they can retry.
