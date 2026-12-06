@@ -20,6 +20,7 @@ import {
 } from './certificate-payload.builder';
 import { SigningEventService } from '../signing/services/signing-event.service';
 import { computeSnapshotHash } from '../signing/domain/signing-event.builder';
+import { hashAcceptanceStatement } from '../signing/domain/acceptance-statement';
 import { DealEventService } from '../deal-events/deal-events.service';
 import { MetricsService } from '../../common/metrics/metrics.service';
 
@@ -420,14 +421,11 @@ export class CertificateService {
       const storedStatementHash = eventPayload?.['acceptanceStatementHash'] as string | undefined;
       if (storedStatementHash !== undefined) {
         // Modern event: verify the statement text matches the stored hash.
-        const { createHash } = await import('crypto');
         const record2 = await this.db.acceptanceRecord.findUniqueOrThrow({
           where: { id: cert.acceptanceRecordId },
           select: { acceptanceStatement: true },
         });
-        const recomputedStatementHash = createHash('sha256')
-          .update(record2.acceptanceStatement, 'utf8')
-          .digest('hex');
+        const recomputedStatementHash = hashAcceptanceStatement(record2.acceptanceStatement);
         statementHashMatch = recomputedStatementHash === storedStatementHash;
         if (!statementHashMatch) {
           integrityAnomalies.push(
