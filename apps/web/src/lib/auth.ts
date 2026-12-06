@@ -25,7 +25,8 @@
 // compared to the old model (7-day localStorage JWT, fully stealable).
 
 const SESSION_INDICATOR = 'oa_sess';
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
+// The API base the browser calls directly (offers-api.ts uses it too).
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
 // ─── Internal cookie helpers ──────────────────────────────────────────────────
 
