@@ -26,8 +26,7 @@ import type { ArchiveDealEventsPayload } from '../job.types';
 // do not create duplicate archive rows. The DELETE uses the same ID set so
 // rows cannot be deleted without being archived first.
 //
-// ── Cron schedule ─────────────────────────────────────────────────────────────
-// Default: 0 2 * * * (02:00 UTC daily).
+// ── Batching ──────────────────────────────────────────────────────────────────
 // Each run archives at most DEAL_EVENT_ARCHIVE_BATCH_SIZE rows (default: 10,000).
 // If the backlog is larger, subsequent daily runs will clear it progressively.
 //

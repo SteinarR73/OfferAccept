@@ -1,12 +1,15 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient, SigningSession, AcceptanceRecord, Prisma } from '@prisma/client';
 import { offerStateMachine } from '../../offers/domain/offer.state-machine';
 import { recipientStateMachine } from '../../offers/domain/offer-recipient.state-machine';
 import { sessionStateMachine } from '../domain/signing-session.state-machine';
 import { SigningEventService } from './signing-event.service';
-import { buildAcceptanceStatement, ACCEPTANCE_STATEMENT_TEMPLATE_VERSION } from '../domain/acceptance-statement';
+import {
+  buildAcceptanceStatement,
+  hashAcceptanceStatement,
+  ACCEPTANCE_STATEMENT_TEMPLATE_VERSION,
+} from '../domain/acceptance-statement';
 import {
   SessionNotVerifiedError,
   OtpChallengeMismatchError,
@@ -200,9 +203,7 @@ export class AcceptanceService {
       // acceptanceStatementHash (Phase 3 / HIGH-3): SHA-256 of the exact
       // acceptance statement text shown to the recipient. Stored in the event
       // payload so verify() can confirm the statement has not been altered.
-      const acceptanceStatementHash = createHash('sha256')
-        .update(acceptanceStatement, 'utf8')
-        .digest('hex');
+      const acceptanceStatementHash = hashAcceptanceStatement(acceptanceStatement);
 
       await this.eventService.append(
         {

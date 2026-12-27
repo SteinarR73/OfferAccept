@@ -203,6 +203,43 @@ describe('CertificateService.verify()', () => {
     expect(result.brokenAtSequence).toBeUndefined();
   });
 
+  // The OFFER_ACCEPTED event commits SHA-256 of the statement; verify() recomputes it
+  // from the stored AcceptanceRecord text.
+  describe('acceptance statement hash', () => {
+    const STATEMENT_SHA256 = '826ff0dab649a97ffdd7779a332accafb35cc161012253a19383db19289d6e02'; // 'I agree.'
+
+    async function verifyWithStoredStatement(storedStatement: string) {
+      const built = makeBuiltCert();
+      stubModernCert(built.certificateHash);
+      builder.build.mockResolvedValue(built);
+      eventService.verifyChain.mockResolvedValue({ valid: true });
+      const record = await db.acceptanceRecord.findUniqueOrThrow();
+      db.acceptanceRecord.findUniqueOrThrow.mockImplementation(async (args: { select?: { acceptanceStatement?: boolean } }) =>
+        args?.select?.acceptanceStatement ? { acceptanceStatement: storedStatement } : record,
+      );
+      db.signingEvent.findFirst.mockImplementation(async (args: { where: { eventType: string } }) =>
+        args.where.eventType === 'OFFER_ACCEPTED'
+          ? { payload: { acceptanceStatementHash: STATEMENT_SHA256 }, sequenceNumber: 3 }
+          : { sequenceNumber: 2 },
+      );
+      return service.verify(CERT_ID);
+    }
+
+    it('matches when the stored statement is the one that was hashed at acceptance', async () => {
+      const result = await verifyWithStoredStatement('I agree.');
+      expect(result.statementHashMatch).toBe(true);
+      expect(result.integrityAnomalies).toHaveLength(0);
+      expect(result.valid).toBe(true);
+    });
+
+    it('flags an altered statement as an integrity anomaly', async () => {
+      const result = await verifyWithStoredStatement('I agree to everything.');
+      expect(result.statementHashMatch).toBe(false);
+      expect(result.integrityAnomalies.join(' ')).toContain('Acceptance statement hash mismatch');
+      expect(result.valid).toBe(false);
+    });
+  });
+
   // ── Phase 1 regression: legacy cert returns valid=false, integrityChecksPass=true ─
   it('legacy cert (canonicalHash=null) returns valid=false with integrityChecksPass=true', async () => {
     const built = makeBuiltCert();

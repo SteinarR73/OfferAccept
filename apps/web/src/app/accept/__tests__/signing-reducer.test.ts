@@ -178,14 +178,14 @@ describe('OTP_FAILED', () => {
 
 // ─── ACCEPTED ─────────────────────────────────────────────────────────────────
 
-describe('ACCEPTED', () => {
-  it('carries certificateId through to completed state', () => {
-    const state: Phase = { name: 'accepting', ctx: CTX };
-    const next = act(state, {
+describe('ACCEPTED / DECLINED', () => {
+  const ACCEPTING: Phase = { name: 'accepting', ctx: CTX, challengeId: 'challenge-A' };
+
+  it('completes with the certificate and the sender from the deal being accepted', () => {
+    const next = act(ACCEPTING, {
       type: 'ACCEPTED',
       acceptedAt: '2026-03-27T10:00:00Z',
       certificateId: 'cert-abc123',
-      senderName: 'Acme Corp',
     });
     expect(next).toEqual({
       name: 'completed',
@@ -196,19 +196,24 @@ describe('ACCEPTED', () => {
   });
 
   it('carries null certificateId when certificate is not yet issued', () => {
-    const state: Phase = { name: 'accepting', ctx: CTX };
-    const next = act(state, {
-      type: 'ACCEPTED',
-      acceptedAt: '2026-03-27T10:00:00Z',
-      certificateId: null,
-      senderName: '',
-    });
-    expect(next).toEqual({
-      name: 'completed',
-      acceptedAt: '2026-03-27T10:00:00Z',
-      certificateId: null,
-      senderName: '',
-    });
+    const next = act(ACCEPTING, { type: 'ACCEPTED', acceptedAt: '2026-03-27T10:00:00Z', certificateId: null });
+    expect(next.name === 'completed' && next.certificateId).toBeNull();
+  });
+
+  // Regression: the accept handler read the sender from a stale render (still 'acceptance'),
+  // so the completed screen always fell back to the generic text.
+  it('keeps the sender through the real accept sequence', () => {
+    let state: Phase = { name: 'acceptance', ctx: CTX, challengeId: 'challenge-A' };
+    state = act(state, { type: 'CONFIRM_ACCEPT' });
+    state = act(state, { type: 'ACCEPTED', acceptedAt: '2026-03-27T10:00:00Z', certificateId: null });
+    expect(state).toMatchObject({ name: 'completed', senderName: 'Acme Corp' });
+  });
+
+  it('declines with the sender from the deal', () => {
+    let state: Phase = { name: 'acceptance', ctx: CTX, challengeId: 'challenge-A' };
+    state = act(state, { type: 'DECLINE' });
+    state = act(state, { type: 'DECLINED' });
+    expect(state).toEqual({ name: 'declined', senderName: 'Acme Corp' });
   });
 });
 

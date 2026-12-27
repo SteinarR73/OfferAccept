@@ -2,6 +2,7 @@ import { Injectable, Inject, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { Job } from 'pg-boss';
 import type { ExpireSessionsPayload } from '../job.types';
+import { OPEN_SESSION_STATES } from '../../signing/domain/signing-session.state-machine';
 
 // ─── ExpireSessionsHandler ─────────────────────────────────────────────────────
 // Batch sweep: marks all signing sessions whose TTL has passed as EXPIRED.
@@ -30,7 +31,7 @@ export class ExpireSessionsHandler {
 
     const result = await this.db.signingSession.updateMany({
       where: {
-        status: { in: ['AWAITING_OTP', 'OTP_VERIFIED'] },
+        status: { in: OPEN_SESSION_STATES },
         expiresAt: { lt: now },
       },
       data: { status: 'EXPIRED' },

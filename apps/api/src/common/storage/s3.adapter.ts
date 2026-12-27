@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  GetObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StoragePort, PresignedUploadResult } from './storage.port';
@@ -78,7 +79,6 @@ export class S3Adapter implements StoragePort {
   }
 
   async getPresignedDownloadUrl(key: string, ttlSeconds: number, filename: string): Promise<string> {
-    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
     // ResponseContentDisposition forces the browser to download the file rather
     // than rendering it inline. This prevents SVG (and other active content) from
     // executing scripts when opened via a presigned URL.

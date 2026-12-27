@@ -1,3 +1,5 @@
+import * as crypto from 'crypto';
+
 // ─── Acceptance statement builder ─────────────────────────────────────────────
 //
 // SINGLE SOURCE OF TRUTH for the acceptance statement text.
@@ -60,4 +62,10 @@ export function buildAcceptanceStatement(params: AcceptanceStatementParams): str
     `Regulation No 910/2014 (eIDAS). The exact date and time of this confirmation is recorded in the ` +
     `certificate issued for this acceptance.`
   );
+}
+
+// SHA-256 of the exact statement text. Committed into the OFFER_ACCEPTED event at
+// acceptance and recomputed by CertificateService.verify() from the stored record.
+export function hashAcceptanceStatement(statement: string): string {
+  return crypto.createHash('sha256').update(statement, 'utf8').digest('hex');
 }

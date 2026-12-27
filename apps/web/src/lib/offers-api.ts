@@ -1,4 +1,4 @@
-import { refreshAccessToken, markUnauthenticated } from './auth';
+import { API_BASE, refreshAccessToken, markUnauthenticated } from './auth';
 import type {
   LoginRequest,
   LoginResponse,
@@ -21,8 +21,6 @@ import type {
 //   If the refresh succeeds (new accessToken cookie set), the original request
 //   is retried. If the refresh also fails, markUnauthenticated() is called and
 //   an ApiError(401) is thrown so the caller can redirect to /login.
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
 // Default timeout for all API requests. Mutations (sendOffer, revokeOffer, etc.)
 // must not hang indefinitely — 30 s is generous while still providing a hard bound.

@@ -17,7 +17,7 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { AcceptOfferDto } from './dto/accept-offer.dto';
 import { DeclineOfferDto } from './dto/decline-offer.dto';
 import { extractClientIp } from '../../common/proxy/trusted-proxy.util';
-import { createHash } from 'crypto';
+import { hashRecipientToken } from './domain/recipient-token';
 
 // ─── SigningController ─────────────────────────────────────────────────────────
 // Public (unauthenticated) signing flow endpoints.
@@ -49,7 +49,7 @@ export class SigningController {
   @HttpCode(HttpStatus.OK)
   async requestOtp(@Param('token') token: string, @Req() req: Request) {
     // Rate-limit by token hash (per-recipient) to prevent OTP spam
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const tokenHash = hashRecipientToken(token);
     await this.rateLimiter.check('otp_issuance', tokenHash);
     // Also rate-limit by IP as a secondary defence
     await this.rateLimiter.check('signing_global', extractClientIp(req));

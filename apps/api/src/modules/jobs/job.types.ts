@@ -148,8 +148,6 @@ export interface ArchiveDealEventsPayload {
 // What is deleted:
 //   - SigningSession rows: mutable session state; evidence is in AcceptanceRecord
 //   - SigningOtpChallenge rows: OTP codes hashed; no evidential value after 1 year
-//
-// Cron schedule: 0 3 * * * (03:00 UTC daily, offset from archive-deal-events)
 
 export interface PurgeExpiredSigningDataPayload {
   // Cron-triggered sweep — no per-job parameters needed.
@@ -180,15 +178,13 @@ export interface JobPayloadMap {
 
 export const QUEUE_OPTIONS: Record<JobName, QueueOptions> = {
   'archive-deal-events': {
-    // Runs daily (cron: 0 2 * * *). Each run archives one batch.
-    // Conservative retry policy — archival is idempotent (INSERT OR IGNORE).
+    // Each run archives one batch. Conservative retry policy — archival is idempotent (INSERT OR IGNORE).
     retryLimit: 3,
     retryDelay: 300,      // 5 min gaps — no urgency
     retryBackoff: false,
     expireInSeconds: 3600, // kill if running > 1 h (indicates a pathologically large batch)
   },
   'purge-expired-signing-data': {
-    // Runs daily (cron: 0 3 * * *). Deletes mutable session data past retention.
     // Idempotent — safe to retry. Never touches immutable evidence tables.
     retryLimit: 3,
     retryDelay: 300,
@@ -241,7 +237,6 @@ export const QUEUE_OPTIONS: Record<JobName, QueueOptions> = {
     expireInSeconds: 3600,
   },
   'reconcile-certificates': {
-    // Lightweight cron sweep — runs every 15 minutes.
     // Must complete within 5 minutes; retried twice on transient failures.
     retryLimit: 2,
     retryDelay: 60,

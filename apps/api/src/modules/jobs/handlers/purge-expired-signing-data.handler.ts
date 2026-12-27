@@ -24,9 +24,6 @@ import type { PurgeExpiredSigningDataPayload } from '../job.types';
 //
 // ── Idempotency ───────────────────────────────────────────────────────────────
 //   deleteMany is idempotent: re-running after a partial failure is safe.
-//
-// ── Cron schedule ─────────────────────────────────────────────────────────────
-//   0 3 * * * (03:00 UTC daily — offset from archive-deal-events at 02:00)
 
 const DEFAULT_RETENTION_YEARS  = 10;
 const DEFAULT_OTP_PURGE_YEARS  = 1;
